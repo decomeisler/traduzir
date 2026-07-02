@@ -1,0 +1,142 @@
+"""App web: envie um PDF com fotos de páginas de um documento em inglês e
+receba um PDF com a tradução integral e fiel em português do Brasil.
+
+Uso:
+    export ANTHROPIC_API_KEY=sk-ant-...
+    python app.py
+    # abra http://localhost:5000
+"""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import threading
+import uuid
+
+from flask import Flask, jsonify, render_template, request, send_file
+
+import core
+import pdf_output
+
+MAX_UPLOAD_MB = 32  # limite da API para documentos PDF
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+
+WORK_DIR = os.path.join(tempfile.gettempdir(), "traduzir-jobs")
+os.makedirs(WORK_DIR, exist_ok=True)
+
+# id do trabalho -> estado (dict). App de uso pessoal: estado em memória.
+_jobs: dict[str, dict] = {}
+_jobs_lock = threading.Lock()
+
+
+def _run_job(job_id: str, pdf_bytes: bytes, original_name: str) -> None:
+    job = _jobs[job_id]
+
+    def on_progress(done: int, total: int, message: str) -> None:
+        with _jobs_lock:
+            job["done"] = done
+            job["total"] = total
+            job["message"] = message
+
+    try:
+        text = core.translate_pdf(pdf_bytes, on_progress)
+
+        base = os.path.splitext(original_name)[0] or "documento"
+        pdf_path = os.path.join(WORK_DIR, f"{job_id}.pdf")
+        txt_path = os.path.join(WORK_DIR, f"{job_id}.txt")
+        pdf_output.build_pdf(text, pdf_path)
+        with open(txt_path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+        with _jobs_lock:
+            job.update(
+                status="done",
+                message="Tradução concluída.",
+                pdf_path=pdf_path,
+                txt_path=txt_path,
+                download_name=f"{base} (traduzido).pdf",
+                download_name_txt=f"{base} (traduzido).txt",
+            )
+    except Exception as exc:  # noqa: BLE001 — erro vai para a interface
+        with _jobs_lock:
+            job.update(status="error", message=f"Erro: {exc}")
+
+
+@app.get("/")
+def index():
+    return render_template("index.html", max_mb=MAX_UPLOAD_MB)
+
+
+@app.post("/upload")
+def upload():
+    if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return jsonify(error="ANTHROPIC_API_KEY não configurada no servidor."), 500
+
+    file = request.files.get("pdf")
+    if file is None or not file.filename:
+        return jsonify(error="Nenhum arquivo enviado."), 400
+    if not file.filename.lower().endswith(".pdf"):
+        return jsonify(error="Envie um arquivo PDF."), 400
+
+    pdf_bytes = file.read()
+    try:
+        total = core.page_count(pdf_bytes)
+    except Exception:
+        return jsonify(error="O arquivo não é um PDF válido."), 400
+
+    job_id = uuid.uuid4().hex
+    with _jobs_lock:
+        _jobs[job_id] = {
+            "status": "running",
+            "done": 0,
+            "total": total,
+            "message": "Iniciando tradução...",
+        }
+    threading.Thread(
+        target=_run_job, args=(job_id, pdf_bytes, file.filename), daemon=True
+    ).start()
+    return jsonify(job_id=job_id, total=total)
+
+
+@app.get("/status/<job_id>")
+def status(job_id: str):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is None:
+            return jsonify(error="Trabalho não encontrado."), 404
+        return jsonify(
+            status=job["status"],
+            done=job["done"],
+            total=job["total"],
+            message=job["message"],
+        )
+
+
+def _download(job_id: str, path_key: str, name_key: str, mimetype: str):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+    if job is None or job.get("status") != "done":
+        return jsonify(error="Arquivo não disponível."), 404
+    return send_file(
+        job[path_key],
+        as_attachment=True,
+        download_name=job[name_key],
+        mimetype=mimetype,
+    )
+
+
+@app.get("/download/<job_id>")
+def download_pdf(job_id: str):
+    return _download(job_id, "pdf_path", "download_name", "application/pdf")
+
+
+@app.get("/download-txt/<job_id>")
+def download_txt(job_id: str):
+    return _download(job_id, "txt_path", "download_name_txt", "text/plain")
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)

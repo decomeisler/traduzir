@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tradutor de PDF — Inglês para Português (BR)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      background: #f4f1ea;
+      color: #2b2b2b;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e3ddd0;
+      border-radius: 14px;
+      box-shadow: 0 8px 30px rgba(60, 50, 30, .08);
+      max-width: 560px;
+      width: 100%;
+      padding: 40px 36px;
+    }
+    h1 { font-size: 1.55rem; margin-bottom: 8px; }
+    h1 em { color: #b3592e; font-style: italic; }
+    p.sub { color: #6b6355; font-size: .95rem; margin-bottom: 28px; line-height: 1.5; }
+    #drop {
+      border: 2px dashed #c8bfa9;
+      border-radius: 10px;
+      padding: 44px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+      color: #7a7160;
+    }
+    #drop.hover { border-color: #b3592e; background: #fbf7ef; }
+    #drop strong { color: #b3592e; }
+    #file { display: none; }
+    #progress-area { display: none; margin-top: 26px; }
+    .bar-track {
+      background: #eee7d8;
+      border-radius: 999px;
+      height: 12px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      background: #b3592e;
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width .4s ease;
+    }
+    #msg { margin-top: 12px; font-size: .92rem; color: #6b6355; }
+    #result { display: none; margin-top: 26px; text-align: center; }
+    .btn {
+      display: inline-block;
+      background: #b3592e;
+      color: #fff;
+      text-decoration: none;
+      padding: 12px 26px;
+      border-radius: 8px;
+      font-size: 1rem;
+      margin: 6px 4px 0;
+    }
+    .btn.secondary { background: #fff; color: #b3592e; border: 1px solid #b3592e; }
+    #error {
+      display: none;
+      margin-top: 20px;
+      background: #fbeeea;
+      border: 1px solid #e5b7a6;
+      color: #8c3418;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: .92rem;
+    }
+    footer { margin-top: 30px; font-size: .8rem; color: #a39a87; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Tradutor de PDF <em>inglês → português (BR)</em></h1>
+    <p class="sub">Envie um PDF com fotos ou digitalizações de páginas de qualquer documento em inglês.
+    O texto será transcrito integralmente e traduzido de forma fiel para o português do Brasil,
+    e você receberá um PDF com a tradução. Tamanho máximo: {{ max_mb }} MB.</p>
+
+    <div id="drop">
+      <strong>Clique para escolher</strong> ou arraste o PDF aqui
+      <input type="file" id="file" accept="application/pdf,.pdf">
+    </div>
+
+    <div id="progress-area">
+      <div class="bar-track"><div class="bar-fill" id="bar"></div></div>
+      <div id="msg"></div>
+    </div>
+
+    <div id="result">
+      <p style="margin-bottom: 10px;">✅ Tradução concluída!</p>
+      <a class="btn" id="dl-pdf" href="#">Baixar PDF traduzido</a>
+      <a class="btn secondary" id="dl-txt" href="#">Baixar texto (.txt)</a>
+    </div>
+
+    <div id="error"></div>
+    <footer>A tradução é feita pelo Claude (Anthropic). Documentos longos podem levar alguns minutos.</footer>
+  </div>
+
+  <script>
+    const drop = document.getElementById('drop');
+    const fileInput = document.getElementById('file');
+    const progressArea = document.getElementById('progress-area');
+    const bar = document.getElementById('bar');
+    const msg = document.getElementById('msg');
+    const result = document.getElementById('result');
+    const errorBox = document.getElementById('error');
+    let polling = null;
+
+    drop.addEventListener('click', () => fileInput.click());
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('hover'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('hover'));
+    drop.addEventListener('drop', e => {
+      e.preventDefault();
+      drop.classList.remove('hover');
+      if (e.dataTransfer.files.length) send(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) send(fileInput.files[0]);
+    });
+
+    function showError(text) {
+      errorBox.textContent = text;
+      errorBox.style.display = 'block';
+      progressArea.style.display = 'none';
+    }
+
+    async function send(file) {
+      errorBox.style.display = 'none';
+      result.style.display = 'none';
+      progressArea.style.display = 'block';
+      bar.style.width = '0%';
+      msg.textContent = 'Enviando arquivo...';
+
+      const form = new FormData();
+      form.append('pdf', file);
+      let resp;
+      try {
+        resp = await fetch('/upload', { method: 'POST', body: form });
+      } catch {
+        return showError('Falha de conexão com o servidor.');
+      }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) return showError(data.error || 'Erro ao enviar o arquivo.');
+
+      poll(data.job_id);
+    }
+
+    function poll(jobId) {
+      clearInterval(polling);
+      polling = setInterval(async () => {
+        let resp;
+        try { resp = await fetch('/status/' + jobId); } catch { return; }
+        const s = await resp.json().catch(() => null);
+        if (!s) return;
+        if (s.status === 'error') {
+          clearInterval(polling);
+          return showError(s.message);
+        }
+        const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+        bar.style.width = pct + '%';
+        msg.textContent = s.message + ' (' + s.done + '/' + s.total + ' páginas)';
+        if (s.status === 'done') {
+          clearInterval(polling);
+          bar.style.width = '100%';
+          progressArea.style.display = 'none';
+          document.getElementById('dl-pdf').href = '/download/' + jobId;
+          document.getElementById('dl-txt').href = '/download-txt/' + jobId;
+          result.style.display = 'block';
+        }
+      }, 1500);
+    }
+  </script>
+</body>
+</html>
