@@ -77,6 +77,35 @@
       padding: 12px 16px;
       font-size: .92rem;
     }
+    #setup { display: none; }
+    #setup ol { margin: 14px 0 18px 20px; line-height: 1.7; font-size: .95rem; color: #4a4438; }
+    #setup a { color: #b3592e; }
+    .key-row { display: flex; gap: 8px; }
+    .key-row input {
+      flex: 1;
+      border: 1px solid #c8bfa9;
+      border-radius: 8px;
+      padding: 11px 12px;
+      font-size: .95rem;
+      font-family: monospace;
+    }
+    .key-row button {
+      background: #b3592e;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 11px 20px;
+      font-size: .95rem;
+      cursor: pointer;
+    }
+    .key-row button:disabled { opacity: .6; cursor: wait; }
+    #change-key {
+      display: block;
+      margin-top: 14px;
+      text-align: center;
+      font-size: .82rem;
+      color: #a39a87;
+    }
     footer { margin-top: 30px; font-size: .8rem; color: #a39a87; text-align: center; }
   </style>
 </head>
@@ -87,10 +116,25 @@
     O texto será transcrito integralmente e traduzido de forma fiel para o português do Brasil,
     e você receberá um PDF com a tradução. Tamanho máximo: {{ max_mb }} MB.</p>
 
+    <div id="setup">
+      <p style="font-size:.98rem; margin-bottom: 4px;"><strong>Primeiro passo (só uma vez):</strong> conectar sua conta da Anthropic.</p>
+      <ol>
+        <li>Crie uma conta (ou entre) em <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>;</li>
+        <li>Adicione um crédito em <em>Billing</em> (uns US$ 5 já traduzem muitos documentos);</li>
+        <li>Vá em <em>API Keys</em> → <em>Create Key</em>, copie a chave (começa com <code>sk-ant-</code>);</li>
+        <li>Cole a chave abaixo e clique em Salvar.</li>
+      </ol>
+      <div class="key-row">
+        <input type="password" id="api-key" placeholder="sk-ant-...">
+        <button id="save-key">Salvar</button>
+      </div>
+    </div>
+
     <div id="drop">
       <strong>Clique para escolher</strong> ou arraste o PDF aqui
       <input type="file" id="file" accept="application/pdf,.pdf">
     </div>
+    <a href="#" id="change-key">trocar chave da Anthropic</a>
 
     <div id="progress-area">
       <div class="bar-track"><div class="bar-fill" id="bar"></div></div>
@@ -115,7 +159,41 @@
     const msg = document.getElementById('msg');
     const result = document.getElementById('result');
     const errorBox = document.getElementById('error');
+    const setup = document.getElementById('setup');
+    const changeKey = document.getElementById('change-key');
     let polling = null;
+
+    function showSetup(show) {
+      setup.style.display = show ? 'block' : 'none';
+      drop.style.display = show ? 'none' : 'block';
+      changeKey.style.display = show ? 'none' : 'block';
+    }
+    showSetup(!{{ 'true' if key_ok else 'false' }});
+
+    changeKey.addEventListener('click', e => { e.preventDefault(); showSetup(true); });
+
+    document.getElementById('save-key').addEventListener('click', async () => {
+      const btn = document.getElementById('save-key');
+      const key = document.getElementById('api-key').value.trim();
+      errorBox.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+      try {
+        const resp = await fetch('/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ api_key: key })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) return showError(data.error || 'Erro ao salvar a chave.');
+        showSetup(false);
+      } catch {
+        showError('Falha de conexão com o servidor.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Salvar';
+      }
+    });
 
     drop.addEventListener('click', () => fileInput.click());
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('hover'); });

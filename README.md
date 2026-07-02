@@ -1,55 +1,77 @@
 # Tradutor de PDF — Inglês → Português do Brasil
 
-Aplicativo que recebe um PDF com fotos ou digitalizações de páginas de qualquer documento em inglês, transcreve integralmente o texto e devolve um **PDF com a tradução fiel em português do Brasil** (e também um `.txt` com o texto puro).
+Envie um PDF com fotos ou digitalizações de páginas de qualquer documento em inglês e receba um **PDF com a tradução integral e fiel em português do Brasil** (e também um `.txt` com o texto puro).
 
-A leitura das páginas (OCR) e a tradução são feitas pelo **Claude** (API da Anthropic), que lê tanto o texto quanto a imagem de cada página — por isso funciona com páginas fotografadas, escaneadas ou PDFs comuns.
+A leitura das páginas e a tradução são feitas pelo **Claude** (inteligência artificial da Anthropic), que enxerga a imagem de cada página — por isso funciona com páginas fotografadas, escaneadas ou PDFs comuns.
 
-## Requisitos
+---
 
-- Python 3.10+
-- Uma chave da API da Anthropic ([console.anthropic.com](https://console.anthropic.com))
+## Passo a passo (não precisa entender de programação)
 
-## Instalação
+### 1. Instale o Python (só na primeira vez)
+
+- Acesse <https://www.python.org/downloads/> e clique no botão amarelo de download.
+- **No Windows:** ao abrir o instalador, **marque a caixinha "Add python.exe to PATH"** antes de clicar em *Install Now*. Isso é importante!
+- No Mac, basta instalar normalmente.
+
+### 2. Baixe este aplicativo
+
+- Nesta página do GitHub, clique no botão verde **`<> Code`** → **`Download ZIP`**.
+- Descompacte o ZIP em qualquer pasta (por exemplo, na Área de Trabalho).
+
+### 3. Abra o aplicativo
+
+- **Windows:** dê dois cliques no arquivo **`Iniciar (Windows).bat`**.
+  - Se aparecer um aviso azul do Windows ("o Windows protegeu o computador"), clique em *Mais informações* → *Executar assim mesmo*.
+- **Mac:** dê dois cliques no arquivo **`Iniciar (Mac).command`**.
+  - Se o Mac bloquear, clique com o botão direito no arquivo → *Abrir* → *Abrir*.
+- Na primeira vez ele instala umas coisas e demora 1–2 minutos. Depois, o navegador abre sozinho na página do tradutor.
+- Deixe a janela preta (terminal) aberta enquanto usa o aplicativo — é ela que o mantém funcionando.
+
+### 4. Conecte sua conta da Anthropic (só na primeira vez)
+
+A tradução usa a inteligência artificial da Anthropic, e para isso você precisa de uma "chave" da sua conta:
+
+1. Crie uma conta (ou entre) em <https://console.anthropic.com>;
+2. No menu, vá em **Billing** e adicione um crédito (US$ 5 já traduzem muitos documentos — você paga só pelo que usar);
+3. Vá em **API Keys** → **Create Key**, dê qualquer nome e clique em criar;
+4. **Copie a chave** que aparece (começa com `sk-ant-`) — ela só é mostrada uma vez;
+5. Cole a chave no campo que aparece na página do tradutor e clique em **Salvar**.
+
+Pronto — a chave fica guardada no seu computador e você não precisa fazer isso de novo.
+
+### 5. Traduza!
+
+- Arraste o seu PDF para a página (ou clique para escolher o arquivo);
+- Acompanhe a barra de progresso (documentos longos levam alguns minutos);
+- Ao final, clique em **Baixar PDF traduzido**.
+
+---
+
+## Perguntas comuns
+
+**Quanto custa?** O aplicativo é gratuito. A Anthropic cobra pelo uso da inteligência artificial: a ordem de grandeza é de alguns centavos de dólar por página, dependendo da quantidade de texto.
+
+**Meus documentos ficam guardados em algum lugar?** O aplicativo roda no seu computador. As páginas são enviadas à Anthropic apenas para tradução, conforme os termos de privacidade deles.
+
+**O arquivo pode ter qualquer tamanho?** Até 32 MB. Se o seu for maior, tire fotos com resolução menor ou divida o PDF em partes.
+
+**E se alguma parte da foto estiver ilegível?** A tradução marca o trecho como `[trecho ilegível]` em vez de inventar conteúdo.
+
+**Como fecho o aplicativo?** Feche a janela preta (terminal). Para usar de novo, dê dois cliques no `Iniciar` novamente.
+
+---
+
+## Para quem entende de terminal
 
 ```bash
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...   # sua chave
+python app.py            # interface web em http://localhost:5000
+python traduzir.py doc.pdf   # ou direto pela linha de comando
 ```
 
-## Como usar
+A chave pode ser fornecida pela interface, por um arquivo `.env` (`ANTHROPIC_API_KEY=sk-ant-...`) ou por variável de ambiente.
 
-### Interface web (recomendado)
+Configurações opcionais (variáveis de ambiente): `TRADUZIR_MODEL` (padrão `claude-opus-4-8`), `TRADUZIR_PAGES_PER_CHUNK` (padrão `6`; diminua para páginas com muito texto), `PORT` (padrão `5000`).
 
-```bash
-python app.py
-```
-
-Abra <http://localhost:5000>, arraste o PDF e acompanhe o progresso. Ao final, baixe o PDF traduzido (e o `.txt`, se quiser).
-
-### Linha de comando
-
-```bash
-python traduzir.py documento.pdf
-# gera "documento (traduzido).pdf" e "documento (traduzido).txt"
-```
-
-## Como funciona
-
-1. O PDF é dividido em blocos de páginas (padrão: 6 por bloco).
-2. Cada bloco é enviado ao modelo `claude-opus-4-8`, com instruções para transcrever **todo** o texto de cada página e traduzi-lo fielmente para o português do Brasil — sem resumir, omitir ou acrescentar nada. Nomes próprios, códigos, e-mails e URLs são mantidos no original.
-3. O texto traduzido volta com marcadores `=== PÁGINA n ===`, usados para montar o PDF final: cada página do original vira uma página no PDF traduzido, com indicação da página de origem.
-
-## Configurações opcionais (variáveis de ambiente)
-
-| Variável | Padrão | Descrição |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | — | **Obrigatória.** Sua chave da API da Anthropic. |
-| `TRADUZIR_MODEL` | `claude-opus-4-8` | Modelo usado na tradução. |
-| `TRADUZIR_PAGES_PER_CHUNK` | `6` | Páginas enviadas por chamada. Diminua se as páginas tiverem muito texto. |
-| `PORT` | `5000` | Porta do servidor web. |
-
-## Limites
-
-- Arquivo de até **32 MB** (limite da API para PDFs). Se o seu arquivo for maior, reduza a resolução das fotos ou divida o PDF.
-- Documentos longos levam alguns minutos — o progresso é mostrado na tela.
-- Trechos ilegíveis nas fotos são marcados como `[trecho ilegível]` na tradução.
+**Como funciona:** o PDF é dividido em blocos de páginas; cada bloco é enviado ao Claude com instruções de transcrição integral e tradução fidedigna (sem resumir, omitir ou acrescentar; nomes próprios, códigos e URLs ficam no original). O texto volta com marcadores `=== PÁGINA n ===`, usados para montar o PDF final página a página.

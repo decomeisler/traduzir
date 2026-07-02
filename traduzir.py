@@ -12,8 +12,11 @@ import argparse
 import os
 import sys
 
+import config
 import core
 import pdf_output
+
+config.load_env()
 
 
 def main() -> int:
@@ -24,9 +27,12 @@ def main() -> int:
     parser.add_argument("-o", "--saida", help="caminho do PDF traduzido")
     args = parser.parse_args()
 
-    if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
-        print("Erro: defina a variável de ambiente ANTHROPIC_API_KEY.", file=sys.stderr)
-        return 1
+    if not config.has_api_key():
+        key = input("Cole a sua chave da Anthropic (sk-ant-...): ").strip()
+        if not key:
+            print("Erro: é preciso informar a chave da API.", file=sys.stderr)
+            return 1
+        config.save_api_key(key)
 
     with open(args.entrada, "rb") as f:
         pdf_bytes = f.read()

@@ -14,10 +14,14 @@ import tempfile
 import threading
 import uuid
 
+import anthropic
 from flask import Flask, jsonify, render_template, request, send_file
 
+import config
 import core
 import pdf_output
+
+config.load_env()
 
 MAX_UPLOAD_MB = 32  # limite da API para documentos PDF
 
@@ -65,15 +69,38 @@ def _run_job(job_id: str, pdf_bytes: bytes, original_name: str) -> None:
             job.update(status="error", message=f"Erro: {exc}")
 
 
+def _validate_api_key(key: str) -> str | None:
+    """Retorna None se a chave funciona; caso contrário, uma mensagem de erro."""
+    try:
+        anthropic.Anthropic(api_key=key).models.list(limit=1)
+        return None
+    except anthropic.AuthenticationError:
+        return "Chave inválida. Confira se copiou a chave completa (começa com sk-ant-)."
+    except Exception as exc:  # noqa: BLE001
+        return f"Não foi possível verificar a chave: {exc}"
+
+
 @app.get("/")
 def index():
-    return render_template("index.html", max_mb=MAX_UPLOAD_MB)
+    return render_template("index.html", max_mb=MAX_UPLOAD_MB, key_ok=config.has_api_key())
+
+
+@app.post("/config")
+def set_api_key():
+    key = (request.get_json(silent=True) or {}).get("api_key", "").strip()
+    if not key:
+        return jsonify(error="Cole a sua chave no campo antes de salvar."), 400
+    error = _validate_api_key(key)
+    if error:
+        return jsonify(error=error), 400
+    config.save_api_key(key)
+    return jsonify(ok=True)
 
 
 @app.post("/upload")
 def upload():
-    if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
-        return jsonify(error="ANTHROPIC_API_KEY não configurada no servidor."), 500
+    if not config.has_api_key():
+        return jsonify(error="Antes de traduzir, salve a sua chave da Anthropic na página."), 400
 
     file = request.files.get("pdf")
     if file is None or not file.filename:
