@@ -10,9 +10,11 @@ Uso:
 from __future__ import annotations
 
 import os
+import socket
 import tempfile
 import threading
 import uuid
+import webbrowser
 
 import anthropic
 from flask import Flask, jsonify, render_template, request, send_file
@@ -165,5 +167,30 @@ def download_txt(job_id: str):
     return _download(job_id, "txt_path", "download_name_txt", "text/plain")
 
 
+def _free_port(preferred: int = 8765) -> int:
+    """Escolhe uma porta livre. Evita a 5000, ocupada pelo AirPlay no macOS."""
+    for port in range(preferred, preferred + 50):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    with socket.socket() as s:  # última alternativa: o sistema escolhe
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
+    port = int(os.environ.get("PORT") or 0) or _free_port()
+    url = f"http://localhost:{port}"
+    print(f"\n  Tradutor de PDF disponível em: {url}")
+    print("  Para encerrar, feche esta janela.\n")
+    if os.environ.get("TRADUZIR_NO_BROWSER") != "1":
+        def _open() -> None:
+            try:
+                webbrowser.open(url)
+            except Exception:  # noqa: BLE001 — sem navegador, o endereço já foi impresso
+                pass
+        threading.Timer(1.0, _open).start()
+    app.run(host="127.0.0.1", port=port, debug=False)

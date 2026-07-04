@@ -23,8 +23,6 @@ pip install -q -r requirements.txt
 
 echo.
 echo  Abrindo o Tradutor de PDF no navegador...
-echo  Para encerrar, feche esta janela.
 echo.
-start "" http://localhost:5000
 python app.py
 pause

@@ -29,12 +29,6 @@ $PY -m pip install -q -r requirements.txt 2>/dev/null
 
 echo
 echo "  Abrindo o Tradutor de PDF no navegador..."
-echo "  Para encerrar, feche esta janela (ou pressione Ctrl+C)."
 echo
-
-( sleep 2
-  if command -v open >/dev/null 2>&1; then open http://localhost:5000
-  elif command -v xdg-open >/dev/null 2>&1; then xdg-open http://localhost:5000
-  fi ) &
 
 $PY app.py

@@ -66,12 +66,12 @@ Pronto — a chave fica guardada no seu computador e você não precisa fazer is
 
 ```bash
 pip install -r requirements.txt
-python app.py            # interface web em http://localhost:5000
+python app.py            # interface web; o endereço (http://localhost:87xx) aparece no terminal
 python traduzir.py doc.pdf   # ou direto pela linha de comando
 ```
 
 A chave pode ser fornecida pela interface, por um arquivo `.env` (`ANTHROPIC_API_KEY=sk-ant-...`) ou por variável de ambiente.
 
-Configurações opcionais (variáveis de ambiente): `TRADUZIR_MODEL` (padrão `claude-opus-4-8`), `TRADUZIR_PAGES_PER_CHUNK` (padrão `6`; diminua para páginas com muito texto), `PORT` (padrão `5000`).
+Configurações opcionais (variáveis de ambiente): `TRADUZIR_MODEL` (padrão `claude-opus-4-8`), `TRADUZIR_PAGES_PER_CHUNK` (padrão `6`; diminua para páginas com muito texto), `PORT` (padrão: primeira porta livre a partir da `8765` — a `5000` é evitada porque o AirPlay do macOS a ocupa).
 
 **Como funciona:** o PDF é dividido em blocos de páginas; cada bloco é enviado ao Claude com instruções de transcrição integral e tradução fidedigna (sem resumir, omitir ou acrescentar; nomes próprios, códigos e URLs ficam no original). O texto volta com marcadores `=== PÁGINA n ===`, usados para montar o PDF final página a página.
